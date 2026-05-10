@@ -8,6 +8,7 @@ let nombreJugador = '';
 let esTactil = false;
 let nivelSeleccionado = 1;
 let usandoFirestore = false;
+let esperandoElegirNivel = false;
 
 // Referencias a elementos DOM
 const els = {
@@ -41,6 +42,7 @@ const els = {
   btnNivelMenos: null,
   btnNivelMas: null,
   cuentaAtras: null,
+  selectorNivel: null,
 };
 
 let cuentaAtrasTimer = null;
@@ -82,6 +84,7 @@ export function initUI() {
   els.btnNivelMenos = document.getElementById('btn-nivel-menos');
   els.btnNivelMas = document.getElementById('btn-nivel-mas');
   els.cuentaAtras = document.getElementById('cuenta-atras');
+  els.selectorNivel = document.getElementById('selector-nivel');
 
   if (esTactil) {
     els.teclaDisparo.textContent = 'botón DISPARO';
@@ -98,6 +101,8 @@ export function getNivelSeleccionado() {
 
 export function mostrarInicio(callback) {
   if (cuentaAtrasTimer) { clearInterval(cuentaAtrasTimer); cuentaAtrasTimer = null; }
+  esperandoElegirNivel = false;
+  els.btnEmpezar.textContent = 'Entrar / Registrarse';
   ocultarTodo();
   els.pantallaInicio.classList.remove('oculto');
   els.overlay.classList.add('interactivo');
@@ -112,7 +117,27 @@ export function mostrarInicio(callback) {
   const ultimo = localStorage.getItem('tiro-con-arco-ultimo-nombre');
   if (ultimo) els.nombreJugador.value = ultimo;
 
+  // Configurar selector de nivel (visible solo si tiene todo desbloqueado)
+  const nivelMaximo = 9;
+  els.selectorNivel.classList.add('oculto');
+  actualizarSelectorNivel();
+
+  els.btnNivelMenos.onclick = () => {
+    if (nivelSeleccionado > 1) { nivelSeleccionado--; actualizarSelectorNivel(); }
+  };
+  els.btnNivelMas.onclick = () => {
+    if (nivelSeleccionado < nivelMaximo) { nivelSeleccionado++; actualizarSelectorNivel(); }
+  };
+
   const hacerLogin = async () => {
+    // Si ya hizo login y está eligiendo nivel, jugar con el nivel seleccionado
+    if (esperandoElegirNivel) {
+      esperandoElegirNivel = false;
+      els.selectorNivel.classList.add('oculto');
+      await callback(nombreJugador, nivelSeleccionado);
+      return;
+    }
+
     const nombre = els.nombreJugador.value.trim();
     const pin = els.pinJugador.value.trim();
 
@@ -143,6 +168,19 @@ export function mostrarInicio(callback) {
         usandoFirestore = true;
         nombreJugador = result.nombre;
         nivelSeleccionado = result.nivelDesbloqueado;
+
+        // Si tiene todo desbloqueado, mostrar selector de nivel
+        if (result.nivelDesbloqueado >= nivelMaximo) {
+          esperandoElegirNivel = true;
+          nivelSeleccionado = result.nivelDesbloqueado;
+          els.selectorNivel.classList.remove('oculto');
+          actualizarSelectorNivel();
+          els.btnEmpezar.textContent = 'Jugar';
+          els.btnEmpezar.disabled = false;
+          els.btnEmpezar.focus();
+          return; // Esperar a que elija nivel y pulse Jugar
+        }
+
         await callback(nombre, result.nivelDesbloqueado);
         return;
       }
@@ -190,6 +228,14 @@ export function mostrarInicio(callback) {
     els.pinJugador.value = els.pinJugador.value.replace(/\D/g, '');
     els.pinJugador.style.borderColor = '#444';
     els.loginError.style.display = 'none';
+  };
+
+  els.nombreJugador.oninput = () => {
+    if (esperandoElegirNivel) {
+      esperandoElegirNivel = false;
+      els.selectorNivel.classList.add('oculto');
+      els.btnEmpezar.textContent = 'Entrar / Registrarse';
+    }
   };
 
   els.nombreJugador.focus();
