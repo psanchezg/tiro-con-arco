@@ -121,6 +121,7 @@ export function mostrarResultadoTiro(resultado, callback) {
     els.resultadoReaccion.innerHTML = resultado.debugInfo || '';
   }
 
+  els.btnSiguiente.textContent = resultado.esUltimoTiro ? 'Ver puntuación' : 'Siguiente tiro';
   els.btnSiguiente.onclick = () => callback();
   els.btnSiguiente.focus();
 }

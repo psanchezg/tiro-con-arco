@@ -1,13 +1,13 @@
 const STORAGE_KEY = 'tiro-con-arco-scores';
 
 /**
- * Calcula la puntuación: 3 aciertos a 250ms = 1000 puntos.
- * Cada tiro acertado: (250 / tiempoReaccion) * (1000 / 3)
+ * Calcula la puntuación: 3 aciertos a 200ms = 1000 puntos.
+ * Cada tiro acertado: (200 / tiempoReaccion) * (1000 / 3)
  * Los fallos suman 0. Se puede superar 1000 con tiempos < 250ms.
  */
 export function calcularPuntuacion(tiros) {
   const PUNTUACION_BASE = 1000;
-  const TIEMPO_REFERENCIA = 250;
+  const TIEMPO_REFERENCIA = 200;
 
   let puntuacion = 0;
   let aciertos = 0;

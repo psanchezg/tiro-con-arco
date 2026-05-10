@@ -2,7 +2,7 @@ import { initUI, mostrarInicio, getNombreJugador, iniciarPartidaUI, mostrarHUD, 
 import { renderizarDiana, resaltarZona, generarZonasObjetivo, formatearZona, obtenerZona, nombreZona, zonasIguales } from './diana.js';
 import { crearCursor, actualizarCursor, prepararSiguienteTiro, renderizarCursor } from './cursor.js';
 
-const DEBUG = true;
+const DEBUG = false;
 
 const ESTADOS = {
   INICIO: 'inicio',
@@ -53,7 +53,7 @@ export function iniciarJuego() {
         });
         estado = ESTADOS.RESULTADO_TIRO;
         ocultarHUD();
-        mostrarResultadoTiro({ acierto: false, tipo: 'fallo_no_disparo' }, avanzarTiro);
+        mostrarResultadoTiro({ acierto: false, tipo: 'fallo_no_disparo', esUltimoTiro: tiroActual >= 2 }, avanzarTiro);
       } else {
         // Actualizar estado del juego según fase del cursor
         if (cursor.faseActual === 'merodeando' && cursor.enZonaObjetivo) {
@@ -98,6 +98,15 @@ export function iniciarJuego() {
 
   function onKeyDown(e) {
     if (e.code === 'Space' || e.key === ' ') {
+      // No interceptar si el foco está en un elemento interactivo (botón, input)
+      const tag = document.activeElement?.tagName;
+      const isInput = document.activeElement?.isContentEditable
+        || tag === 'INPUT'
+        || tag === 'TEXTAREA'
+        || tag === 'SELECT'
+        || tag === 'BUTTON';
+      if (isInput) return;
+
       e.preventDefault();
 
       if ((estado === ESTADOS.APUNTANDO || estado === ESTADOS.ESPERANDO_DISPARO) && cursor) {
@@ -113,7 +122,7 @@ export function iniciarJuego() {
           });
           estado = ESTADOS.RESULTADO_TIRO;
           ocultarHUD();
-          mostrarResultadoTiro({ acierto: true, tiempoReaccion }, avanzarTiro);
+          mostrarResultadoTiro({ acierto: true, tiempoReaccion, esUltimoTiro: tiroActual >= 2 }, avanzarTiro);
         } else {
           // Recopilar info de debug del momento del disparo
           const zonaActual = obtenerZona(cursor.x, cursor.y, cx, cy);
@@ -134,7 +143,7 @@ export function iniciarJuego() {
           });
           estado = ESTADOS.RESULTADO_TIRO;
           ocultarHUD();
-          mostrarResultadoTiro({ acierto: false, tipo: 'fallo_equivocado', debugInfo }, avanzarTiro);
+          mostrarResultadoTiro({ acierto: false, tipo: 'fallo_equivocado', debugInfo, esUltimoTiro: tiroActual >= 2 }, avanzarTiro);
         }
       }
     }
