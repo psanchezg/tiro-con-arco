@@ -1,10 +1,12 @@
 import { initUI, mostrarInicio, getNombreJugador, iniciarPartidaUI, mostrarHUD, ocultarHUD, mostrarResultadoTiro, mostrarFinRonda } from './ui.js';
-import { renderizarDiana, resaltarZona, generarZonasObjetivo, formatearZona, obtenerZona, nombreZona, zonasIguales, radioParaNivel, setRadioMax } from './diana.js';
+import { renderizarDiana, resaltarZona, generarZonasObjetivo, formatearZona, obtenerZona, nombreZona, zonasIguales, radioParaNivel, cuadrantesParaNivel, setRadioMax, setNumCuadrantes } from './diana.js';
 import { crearCursor, actualizarCursor, prepararSiguienteTiro, renderizarCursor } from './cursor.js';
 import { obtenerNivelDesbloqueado } from './puntuacion.js';
+import { obtenerNivelDesbloqueadoFirestore } from './firebase.js';
 
 const DEBUG = false;
 const NIVEL_FORZADO = 0; // 0 = automático, 1/2/3 = forzar nivel
+const CUADRANTES_FORZADO = 0; // 0 = valor por defecto de diana.js, 4/6/8 = forzar cuadrantes
 
 const ESTADOS = {
   INICIO: 'inicio',
@@ -166,7 +168,20 @@ export function iniciarJuego() {
     }
   }
 
-  function empezarNuevaRonda() {
+  async function empezarNuevaRonda() {
+    // Recalcular nivel por si se ha desbloqueado uno nuevo
+    const nombre = getNombreJugador();
+    if (NIVEL_FORZADO > 0) {
+      nivelActual = NIVEL_FORZADO;
+    } else {
+      try {
+        nivelActual = await obtenerNivelDesbloqueadoFirestore(nombre);
+      } catch {
+        nivelActual = obtenerNivelDesbloqueado(nombre);
+      }
+    }
+    aplicarNivel();
+
     zonasObjetivo = generarZonasObjetivo(3);
     tiroActual = 0;
     tirosResultados = [];
@@ -185,12 +200,17 @@ export function iniciarJuego() {
     mostrarInicio(onEmpezar);
   }
 
-  function onEmpezar(nombre) {
-    // Nivel automático según mejor puntuación, o forzado para pruebas
-    nivelActual = NIVEL_FORZADO > 0 ? NIVEL_FORZADO : obtenerNivelDesbloqueado(nombre);
+  async function onEmpezar(nombre, nivelDesbloqueado) {
+    nivelActual = NIVEL_FORZADO > 0 ? NIVEL_FORZADO : (nivelDesbloqueado || obtenerNivelDesbloqueado(nombre));
+    aplicarNivel();
+    await empezarNuevaRonda();
+  }
+
+  function aplicarNivel() {
     radioMax = radioParaNivel(nivelActual);
     setRadioMax(radioMax);
-    empezarNuevaRonda();
+    const c = CUADRANTES_FORZADO > 0 ? CUADRANTES_FORZADO : cuadrantesParaNivel(nivelActual);
+    setNumCuadrantes(c);
   }
 
   document.addEventListener('keydown', onKeyDown);

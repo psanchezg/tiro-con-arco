@@ -1,0 +1,25 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Perfiles de usuario: lectura para verificar PIN en login,
+    // escritura solo para crear cuenta nueva
+    match /users/{userId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['nombre', 'pinHash', 'createdAt'])
+                     && request.resource.data.nombre is string
+                     && request.resource.data.pinHash is string;
+      allow update: if request.resource.data.keys().hasOnly(['nivelDesbloqueado']);
+      allow delete: if false;
+    }
+
+    // High scores: lectura pública, escritura desde el cliente
+    match /highScores/{userId} {
+      allow read: if true;
+      allow write: if request.resource.data.keys().hasAll(['nombre', 'mejorPuntuacion', 'partidasTotales'])
+                     && request.resource.data.mejorPuntuacion is number
+                     && request.resource.data.partidasTotales is number;
+    }
+  }
+}

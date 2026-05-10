@@ -2,30 +2,66 @@
 const COLORES = ['blanco', 'negro', 'azul', 'rojo', 'amarillo'];
 const COLORES_HEX = ['#f5f5f5', '#222222', '#1565c0', '#c62828', '#fdd835'];
 
-// Nombres de cuadrantes
-const CUADRANTES = ['superior izquierda', 'superior derecha', 'inferior derecha', 'inferior izquierda'];
-
 const ANILLOS = 5;
 let RADIO_MAX = 280;
+let NUM_CUADRANTES = 4;
 
-// Niveles de dificultad
+// Niveles de dificultad: 3 distancias × 3 cuadrantes = 9 niveles
+// Multiplicador total = multDist × multCuad
 export const NIVELES = [
-  { nivel: 1, distancia: 20, escala: 1.0 },
-  { nivel: 2, distancia: 35, escala: 20 / 35 },
-  { nivel: 3, distancia: 50, escala: 20 / 50 },
+  { nivel: 1, distancia: 20, escala: 1.0,      cuadrantes: 4, multDist: 1.0,  multCuad: 1.0 },
+  { nivel: 2, distancia: 35, escala: 20 / 35,  cuadrantes: 4, multDist: 1.35, multCuad: 1.0 },
+  { nivel: 3, distancia: 50, escala: 20 / 50,  cuadrantes: 4, multDist: 1.89, multCuad: 1.0 },
+  { nivel: 4, distancia: 20, escala: 1.0,      cuadrantes: 6, multDist: 1.0,  multCuad: 1.35 },
+  { nivel: 5, distancia: 35, escala: 20 / 35,  cuadrantes: 6, multDist: 1.35, multCuad: 1.35 },
+  { nivel: 6, distancia: 50, escala: 20 / 50,  cuadrantes: 6, multDist: 1.89, multCuad: 1.35 },
+  { nivel: 7, distancia: 20, escala: 1.0,      cuadrantes: 8, multDist: 1.0,  multCuad: 1.89 },
+  { nivel: 8, distancia: 35, escala: 20 / 35,  cuadrantes: 8, multDist: 1.35, multCuad: 1.89 },
+  { nivel: 9, distancia: 50, escala: 20 / 50,  cuadrantes: 8, multDist: 1.89, multCuad: 1.89 },
 ];
+
+function infoNivel(nivel) {
+  return NIVELES.find(nv => nv.nivel === nivel) || NIVELES[0];
+}
 
 export function setRadioMax(radio) { RADIO_MAX = radio; }
 export function getRadioMax() { return RADIO_MAX; }
 export function radioParaNivel(nivel) {
-  const n = NIVELES.find(nv => nv.nivel === nivel) || NIVELES[0];
-  return 280 * n.escala;
+  return 280 * infoNivel(nivel).escala;
+}
+export function cuadrantesParaNivel(nivel) {
+  return infoNivel(nivel).cuadrantes;
+}
+export function multiplicadorParaNivel(nivel) {
+  const n = infoNivel(nivel);
+  return n.multDist * n.multCuad;
 }
 
-/**
- * Determina en qué zona (color + cuadrante) está un punto (x, y)
- * Origen = centro del canvas (cx, cy)
- */
+export function setNumCuadrantes(n) { NUM_CUADRANTES = n > 0 ? n : 4; }
+export function getNumCuadrantes() { return NUM_CUADRANTES; }
+
+// ---------------------------------------------------------------------------
+// Nombres de cuadrantes para cada cantidad
+// ---------------------------------------------------------------------------
+const NOMBRES_CUADRANTES = {
+  4: ['inferior derecha', 'inferior izquierda', 'superior izquierda', 'superior derecha'],
+  6: ['derecha', 'inferior derecha', 'inferior izquierda', 'izquierda', 'superior izquierda', 'superior derecha'],
+  8: ['derecha', 'inferior derecha', 'abajo', 'inferior izquierda', 'izquierda', 'superior izquierda', 'arriba', 'superior derecha'],
+};
+
+function nombreCuadrante(idx) {
+  const nombres = NOMBRES_CUADRANTES[NUM_CUADRANTES] || NOMBRES_CUADRANTES[4];
+  return nombres[idx] || `zona ${idx + 1}`;
+}
+
+// Ángulo de inicio de un cuadrante (radianes, 0 = derecha, sentido horario)
+function anguloCuadrante(idx) {
+  return idx * ((2 * Math.PI) / NUM_CUADRANTES);
+}
+
+// ---------------------------------------------------------------------------
+// Determina en qué zona (color + cuadrante) está un punto (x, y)
+// ---------------------------------------------------------------------------
 export function obtenerZona(x, y, cx, cy) {
   const dx = x - cx;
   const dy = y - cy;
@@ -34,24 +70,22 @@ export function obtenerZona(x, y, cx, cy) {
   const anchoAnillo = RADIO_MAX / ANILLOS;
   const anilloDesdeDentro = Math.floor(dist / anchoAnillo);
 
-  if (anilloDesdeDentro >= ANILLOS) return null; // fuera de la diana
+  if (anilloDesdeDentro >= ANILLOS) return null;
 
-  // anillo 0 (más externo = blanco) ... anillo 4 (centro = amarillo)
   const anillo = (ANILLOS - 1) - anilloDesdeDentro;
 
-  // Calcular cuadrante (0 = sup-izq, 1 = sup-der, 2 = inf-der, 3 = inf-izq)
-  let cuadrante;
-  if (dx <= 0 && dy <= 0) cuadrante = 0;
-  else if (dx > 0 && dy <= 0) cuadrante = 1;
-  else if (dx > 0 && dy > 0) cuadrante = 2;
-  else cuadrante = 3;
+  // Cuadrante por ángulo (0 = derecha, crece en sentido horario)
+  let angulo = Math.atan2(dy, dx);
+  if (angulo < 0) angulo += 2 * Math.PI;
+  const cuadrante = Math.floor(angulo / ((2 * Math.PI) / NUM_CUADRANTES));
+  const idx = Math.min(cuadrante, NUM_CUADRANTES - 1);
 
   return {
     color: COLORES[anillo],
     colorHex: COLORES_HEX[anillo],
-    cuadrante: CUADRANTES[cuadrante],
+    cuadrante: nombreCuadrante(idx),
     indiceColor: anillo,
-    indiceCuadrante: cuadrante,
+    indiceCuadrante: idx,
   };
 }
 
@@ -65,14 +99,14 @@ export function zonasIguales(a, b) {
   return a.indiceColor === b.indiceColor && a.indiceCuadrante === b.indiceCuadrante;
 }
 
-/**
- * Renderiza la diana en el canvas
- */
+// ---------------------------------------------------------------------------
+// Renderizado de la diana
+// ---------------------------------------------------------------------------
 export function renderizarDiana(ctx, cx, cy) {
   const anchoAnillo = RADIO_MAX / ANILLOS;
   const escala = RADIO_MAX / 280;
 
-  // Dibujar círculos (de fuera hacia dentro: primero el más grande)
+  // Círculos concéntricos
   for (let i = 0; i < ANILLOS; i++) {
     const radio = anchoAnillo * (ANILLOS - i);
     ctx.beginPath();
@@ -84,12 +118,13 @@ export function renderizarDiana(ctx, cx, cy) {
     ctx.stroke();
   }
 
-  // Líneas de cuadrantes
+  // Líneas divisorias (radios)
   ctx.beginPath();
-  ctx.moveTo(cx - RADIO_MAX, cy);
-  ctx.lineTo(cx + RADIO_MAX, cy);
-  ctx.moveTo(cx, cy - RADIO_MAX);
-  ctx.lineTo(cx, cy + RADIO_MAX);
+  for (let i = 0; i < NUM_CUADRANTES; i++) {
+    const a = anguloCuadrante(i);
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + RADIO_MAX * Math.cos(a), cy + RADIO_MAX * Math.sin(a));
+  }
   ctx.strokeStyle = 'rgba(0,0,0,0.4)';
   ctx.lineWidth = Math.max(1, 2 * escala);
   ctx.stroke();
@@ -104,24 +139,19 @@ export function renderizarDiana(ctx, cx, cy) {
   return { cx, cy, radioMax: RADIO_MAX };
 }
 
-/**
- * Resalta visualmente la zona objetivo en la diana
- */
+// ---------------------------------------------------------------------------
+// Resalte de zona objetivo
+// ---------------------------------------------------------------------------
 export function resaltarZona(ctx, cx, cy, zonaObjetivo) {
   if (!zonaObjetivo) return;
 
   const anchoAnillo = RADIO_MAX / ANILLOS;
-  // indiceColor 0 = exterior (blanco), 4 = centro (amarillo)
   const radioInterno = (ANILLOS - 1 - zonaObjetivo.indiceColor) * anchoAnillo;
   const radioExterno = (ANILLOS - zonaObjetivo.indiceColor) * anchoAnillo;
 
-  // Mapeo de cuadrantes a ángulos (canvas: y crece hacia abajo)
-  // 0=sup-izq(π..3π/2), 1=sup-der(3π/2..2π), 2=inf-der(0..π/2), 3=inf-izq(π/2..π)
-  const ANG_CUAD = [Math.PI, 3 * Math.PI / 2, 0, Math.PI / 2];
-  const angInicio = ANG_CUAD[zonaObjetivo.indiceCuadrante];
-  const angFin = angInicio + Math.PI / 2;
+  const angInicio = anguloCuadrante(zonaObjetivo.indiceCuadrante);
+  const angFin = angInicio + (2 * Math.PI) / NUM_CUADRANTES;
 
-  // Relleno semitransparente
   ctx.beginPath();
   ctx.arc(cx, cy, radioExterno, angInicio, angFin);
   ctx.arc(cx, cy, radioInterno, angFin, angInicio, true);
@@ -130,7 +160,6 @@ export function resaltarZona(ctx, cx, cy, zonaObjetivo) {
   const pulso = 0.5 + Math.sin(performance.now() * 0.005) * 0.2;
   const escala = RADIO_MAX / 280;
 
-  // Sombra exterior para contraste en fondos claros
   ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
   ctx.shadowBlur = 8 * escala;
   ctx.strokeStyle = '#00ffff';
@@ -139,27 +168,22 @@ export function resaltarZona(ctx, cx, cy, zonaObjetivo) {
   ctx.shadowColor = 'transparent';
   ctx.shadowBlur = 0;
 
-  // Brillo interior
   ctx.fillStyle = `rgba(255, 255, 255, ${pulso * 0.3})`;
   ctx.fill();
 }
 
-/**
- * Genera una posición aleatoria dentro de una zona específica
- */
+// ---------------------------------------------------------------------------
+// Posición aleatoria dentro de una zona
+// ---------------------------------------------------------------------------
 export function posicionAleatoriaEnZona(cx, cy, indiceColor, indiceCuadrante) {
   const anchoAnillo = RADIO_MAX / ANILLOS;
-  // indiceColor 0 = exterior (blanco), 4 = centro (amarillo)
   const radioInterno = (ANILLOS - 1 - indiceColor) * anchoAnillo;
   const radioExterno = (ANILLOS - indiceColor) * anchoAnillo;
 
-  // Radio aleatorio dentro del anillo
   const radio = radioInterno + Math.random() * (radioExterno - radioInterno);
 
-  // Ángulo según cuadrante (mismo mapeo que resaltarZona)
-  const ANG_CUAD = [Math.PI, 3 * Math.PI / 2, 0, Math.PI / 2];
-  const angBase = ANG_CUAD[indiceCuadrante];
-  const anguloAleatorio = angBase + Math.random() * (Math.PI / 2);
+  const angBase = anguloCuadrante(indiceCuadrante);
+  const anguloAleatorio = angBase + Math.random() * ((2 * Math.PI) / NUM_CUADRANTES);
 
   return {
     x: cx + radio * Math.cos(anguloAleatorio),
@@ -167,21 +191,23 @@ export function posicionAleatoriaEnZona(cx, cy, indiceColor, indiceCuadrante) {
   };
 }
 
-/**
- * Genera una zona objetivo aleatoria
- */
+// ---------------------------------------------------------------------------
+// Generación de zonas objetivo
+// ---------------------------------------------------------------------------
 export function zonaAleatoria() {
   return {
     indiceColor: Math.floor(Math.random() * ANILLOS),
-    indiceCuadrante: Math.floor(Math.random() * 4),
+    indiceCuadrante: Math.floor(Math.random() * NUM_CUADRANTES),
   };
 }
 
 export function generarZonasObjetivo(cantidad) {
   const zonas = [];
-  while (zonas.length < cantidad) {
+  const maxIntentos = cantidad * 20;
+  let intentos = 0;
+  while (zonas.length < cantidad && intentos < maxIntentos) {
+    intentos++;
     const z = zonaAleatoria();
-    // Evitar duplicados
     if (!zonas.some(e => e.indiceColor === z.indiceColor && e.indiceCuadrante === z.indiceCuadrante)) {
       zonas.push(z);
     }
@@ -190,5 +216,7 @@ export function generarZonasObjetivo(cantidad) {
 }
 
 export function formatearZona(zona) {
-  return `${COLORES[zona.indiceColor]}, zona ${CUADRANTES[zona.indiceCuadrante]}`;
+  const nombre = NOMBRES_CUADRANTES[NUM_CUADRANTES] || NOMBRES_CUADRANTES[4];
+  const cuad = nombre[zona.indiceCuadrante] || `zona ${zona.indiceCuadrante + 1}`;
+  return `${COLORES[zona.indiceColor]}, zona ${cuad}`;
 }

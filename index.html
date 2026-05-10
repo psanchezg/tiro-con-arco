@@ -185,18 +185,21 @@
     #tabla-puntuaciones {
       width: 100%;
       border-collapse: collapse;
-      font-size: 14px;
+      font-size: 12px;
+      table-layout: fixed;
     }
     #tabla-puntuaciones th {
       color: #ffd700;
-      padding: 6px 8px;
+      padding: 4px 4px;
       border-bottom: 1px solid #444;
-      font-size: 12px;
+      font-size: 10px;
       text-transform: uppercase;
     }
     #tabla-puntuaciones td {
-      padding: 6px 8px;
+      padding: 4px 4px;
       border-bottom: 1px solid #333;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     #tabla-puntuaciones .mejor {
       color: #ffd700;
@@ -279,14 +282,17 @@
           ¡3 tiros por ronda!
         </div>
         <input type="text" id="nombre-jugador" placeholder="Tu nombre" maxlength="20" autocomplete="off" />
-        <button id="btn-empezar">Empezar</button>
+        <input type="password" id="pin-jugador" placeholder="PIN (4 dígitos)" maxlength="4" inputmode="numeric" pattern="[0-9]*" autocomplete="off" style="margin-bottom:12px;" />
+        <div id="login-error" style="color:#f44336;font-size:13px;margin-bottom:8px;display:none;"></div>
+        <button id="btn-empezar">Entrar / Registrarse</button>
       </div>
       <!-- Pantalla de resultado de tiro -->
       <div id="pantalla-resultado" class="pantalla oculto">
         <div id="resultado-icono"></div>
         <div id="resultado-texto"></div>
         <div id="resultado-reaccion" class="reaccion-ms"></div>
-        <button id="btn-siguiente" style="margin-top: 16px;">Siguiente tiro</button>
+        <div id="cuenta-atras" style="font-size:13px;color:#888;margin-top:10px;height:18px;"></div>
+        <button id="btn-siguiente" style="margin-top: 8px;">Siguiente tiro</button>
       </div>
       <!-- Pantalla de fin de ronda -->
       <div id="pantalla-fin" class="pantalla oculto">
@@ -297,7 +303,7 @@
         <div id="tabla-container">
           <table id="tabla-puntuaciones">
             <thead>
-              <tr><th>#</th><th>Jugador</th><th>Récord</th><th>Nivel</th><th>Partida</th></tr>
+              <tr><th>#</th><th>Jugador</th><th>Récord</th><th>Nivel</th><th>Zonas</th><th>Partida</th></tr>
             </thead>
             <tbody id="tabla-body"></tbody>
           </table>

@@ -1,0 +1,4 @@
+# Copia este fichero a terraform.tfvars y edita los valores
+project_id         = "tiro-con-arco-XXXXX"   # ID del proyecto creado en console.firebase.google.com
+app_name           = "Tiro con Arco"
+firestore_location = "eur3"

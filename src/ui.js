@@ -1,10 +1,13 @@
 import { calcularPuntuacion, guardarPuntuacion, obtenerTablaPuntuaciones, obtenerNivelDesbloqueado } from './puntuacion.js';
+import { getNumCuadrantes } from './diana.js';
 import { lanzarConfeti, detenerConfeti } from './confeti.js';
 import { NIVELES } from './diana.js';
+import { login as firebaseLogin, registrarUsuario, guardarPuntuacionFirestore, obtenerNivelDesbloqueadoFirestore, obtenerLeaderboard } from './firebase.js';
 
 let nombreJugador = '';
 let esTactil = false;
 let nivelSeleccionado = 1;
+let usandoFirestore = false;
 
 // Referencias a elementos DOM
 const els = {
@@ -16,6 +19,8 @@ const els = {
   pantallaResultado: null,
   pantallaFin: null,
   nombreJugador: null,
+  pinJugador: null,
+  loginError: null,
   btnEmpezar: null,
   btnSiguiente: null,
   btnOtraRonda: null,
@@ -35,7 +40,10 @@ const els = {
   nivelActual: null,
   btnNivelMenos: null,
   btnNivelMas: null,
+  cuentaAtras: null,
 };
+
+let cuentaAtrasTimer = null;
 
 function detectarTactil() {
   return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
@@ -52,6 +60,8 @@ export function initUI() {
   els.pantallaResultado = document.getElementById('pantalla-resultado');
   els.pantallaFin = document.getElementById('pantalla-fin');
   els.nombreJugador = document.getElementById('nombre-jugador');
+  els.pinJugador = document.getElementById('pin-jugador');
+  els.loginError = document.getElementById('login-error');
   els.btnEmpezar = document.getElementById('btn-empezar');
   els.btnSiguiente = document.getElementById('btn-siguiente');
   els.btnOtraRonda = document.getElementById('btn-otra-ronda');
@@ -71,6 +81,7 @@ export function initUI() {
   els.nivelActual = document.getElementById('nivel-actual');
   els.btnNivelMenos = document.getElementById('btn-nivel-menos');
   els.btnNivelMas = document.getElementById('btn-nivel-mas');
+  els.cuentaAtras = document.getElementById('cuenta-atras');
 
   if (esTactil) {
     els.teclaDisparo.textContent = 'botón DISPARO';
@@ -86,12 +97,14 @@ export function getNivelSeleccionado() {
 }
 
 export function mostrarInicio(callback) {
+  if (cuentaAtrasTimer) { clearInterval(cuentaAtrasTimer); cuentaAtrasTimer = null; }
   ocultarTodo();
   els.pantallaInicio.classList.remove('oculto');
   els.overlay.classList.add('interactivo');
   els.hud.classList.add('oculto');
   els.btnDisparar.classList.add('oculto');
   els.indicadorNivel.classList.add('oculto');
+  els.loginError.style.display = 'none';
   detenerConfeti(els.canvasConfeti);
   els.canvasConfeti.classList.add('oculto');
 
@@ -99,20 +112,84 @@ export function mostrarInicio(callback) {
   const ultimo = localStorage.getItem('tiro-con-arco-ultimo-nombre');
   if (ultimo) els.nombreJugador.value = ultimo;
 
-  els.btnEmpezar.onclick = () => {
+  const hacerLogin = async () => {
     const nombre = els.nombreJugador.value.trim();
+    const pin = els.pinJugador.value.trim();
+
     if (!nombre) {
       els.nombreJugador.focus();
       els.nombreJugador.style.borderColor = '#f44336';
       return;
     }
+    if (pin.length !== 4 || !/^\d{4}$/.test(pin)) {
+      els.pinJugador.focus();
+      els.pinJugador.style.borderColor = '#f44336';
+      els.loginError.style.display = 'block';
+      els.loginError.textContent = 'El PIN deben ser 4 dígitos';
+      return;
+    }
+
     els.nombreJugador.style.borderColor = '#444';
-    nombreJugador = nombre;
-    callback(nombre);
+    els.pinJugador.style.borderColor = '#444';
+    els.loginError.style.display = 'none';
+    els.btnEmpezar.disabled = true;
+    els.btnEmpezar.textContent = 'Conectando...';
+
+    try {
+      // Intentar login
+      const result = await firebaseLogin(nombre, pin);
+
+      if (result.ok) {
+        usandoFirestore = true;
+        nombreJugador = result.nombre;
+        nivelSeleccionado = result.nivelDesbloqueado;
+        await callback(nombre, result.nivelDesbloqueado);
+        return;
+      }
+
+      // Usuario no existe → registrar
+      if (result.error === 'Usuario no encontrado') {
+        const creado = await registrarUsuario(nombre, pin);
+        if (creado) {
+          usandoFirestore = true;
+          nombreJugador = nombre;
+          nivelSeleccionado = 1;
+          await callback(nombre, 1);
+          return;
+        }
+      }
+
+      // Error de PIN o red
+      els.loginError.style.display = 'block';
+      els.loginError.textContent = result.error || 'Error de conexión';
+    } catch (err) {
+      console.error('Firestore no disponible, usando localStorage:', err);
+      usandoFirestore = false;
+      nombreJugador = nombre;
+      nivelSeleccionado = obtenerNivelDesbloqueado(nombre);
+      await callback(nombre, nivelSeleccionado);
+    } finally {
+      els.btnEmpezar.disabled = false;
+      els.btnEmpezar.textContent = 'Entrar / Registrarse';
+    }
   };
 
-  els.nombreJugador.onkeydown = (e) => {
-    if (e.key === 'Enter') els.btnEmpezar.click();
+  els.btnEmpezar.onclick = hacerLogin;
+
+  const onEnter = (e) => {
+    if (e.key === 'Enter') {
+      if (e.target === els.nombreJugador) els.pinJugador.focus();
+      else hacerLogin();
+    }
+  };
+  els.nombreJugador.onkeydown = onEnter;
+  els.pinJugador.onkeydown = onEnter;
+
+  // Restringir PIN a solo dígitos
+  els.pinJugador.oninput = () => {
+    els.pinJugador.value = els.pinJugador.value.replace(/\D/g, '');
+    els.pinJugador.style.borderColor = '#444';
+    els.loginError.style.display = 'none';
   };
 
   els.nombreJugador.focus();
@@ -157,8 +234,9 @@ export function mostrarHUD(tiroNumero, zonaObjetivo, formatearZonaFn, nivel = ni
 
   nivelSeleccionado = nivel;
   const infoNivel = NIVELES.find(n => n.nivel === nivel) || NIVELES[0];
+  const zonas = getNumCuadrantes();
   els.indicadorNivel.classList.remove('oculto');
-  els.indicadorNivel.textContent = `${infoNivel.distancia}m — Nivel ${infoNivel.nivel}`;
+  els.indicadorNivel.textContent = `${infoNivel.distancia}m — Nivel ${infoNivel.nivel} — ${zonas} zonas`;
 
   els.tiroActual.textContent = tiroNumero;
   els.objetivoTexto.textContent = formatearZonaFn(zonaObjetivo);
@@ -190,17 +268,67 @@ export function mostrarResultadoTiro(resultado, callback) {
   }
 
   els.btnSiguiente.textContent = resultado.esUltimoTiro ? 'Ver puntuación' : 'Siguiente tiro';
-  els.btnSiguiente.onclick = () => callback();
+
+  // Cuenta atrás de 3 segundos para auto-avanzar
+  if (cuentaAtrasTimer) clearInterval(cuentaAtrasTimer);
+  let segundos = 3;
+  els.cuentaAtras.textContent = `Siguiente en ${segundos}s...`;
+
+  const avanzar = () => {
+    if (cuentaAtrasTimer) {
+      clearInterval(cuentaAtrasTimer);
+      cuentaAtrasTimer = null;
+    }
+    els.cuentaAtras.textContent = '';
+    callback();
+  };
+
+  els.btnSiguiente.onclick = avanzar;
+
+  cuentaAtrasTimer = setInterval(() => {
+    segundos--;
+    if (segundos <= 0) {
+      avanzar();
+    } else {
+      els.cuentaAtras.textContent = `Siguiente en ${segundos}s...`;
+    }
+  }, 1000);
+
   els.btnSiguiente.focus();
 }
 
-export function mostrarFinRonda(tiros, callbackJugar, callbackInicio) {
+export async function mostrarFinRonda(tiros, callbackJugar, callbackInicio) {
   ocultarTodo();
   els.pantallaFin.classList.remove('oculto');
   els.overlay.classList.add('interactivo');
 
-  const resultado = calcularPuntuacion(tiros);
-  const { esRecord, scores, nivelDesbloqueado } = guardarPuntuacion(nombreJugador, resultado, nivelSeleccionado);
+  const resultado = calcularPuntuacion(tiros, nivelSeleccionado);
+  const cuadrantes = getNumCuadrantes();
+
+  let esRecord, scores, nivelDesbloqueado, jugador;
+
+  if (usandoFirestore) {
+    try {
+      const res = await guardarPuntuacionFirestore(nombreJugador, resultado, nivelSeleccionado, cuadrantes);
+      esRecord = res.esRecord;
+      scores = res.scores;
+      nivelDesbloqueado = res.nivelDesbloqueado;
+      jugador = scores[nombreJugador] || {};
+    } catch {
+      // Fallback a localStorage
+      const res = guardarPuntuacion(nombreJugador, resultado, nivelSeleccionado, cuadrantes);
+      esRecord = res.esRecord;
+      scores = res.scores;
+      nivelDesbloqueado = res.nivelDesbloqueado;
+      jugador = scores[nombreJugador] || {};
+    }
+  } else {
+    const res = guardarPuntuacion(nombreJugador, resultado, nivelSeleccionado, cuadrantes);
+    esRecord = res.esRecord;
+    scores = res.scores;
+    nivelDesbloqueado = res.nivelDesbloqueado;
+    jugador = scores[nombreJugador] || {};
+  }
 
   // Guardar último nombre
   localStorage.setItem('tiro-con-arco-ultimo-nombre', nombreJugador);
@@ -211,15 +339,16 @@ export function mostrarFinRonda(tiros, callbackJugar, callbackInicio) {
   els.finDetalle.innerHTML = `
     Aciertos: ${resultado.aciertos}/${resultado.total} &nbsp;|&nbsp;
     Tiempo medio: ${resultado.tiempoPromedio} ms &nbsp;|&nbsp;
-    ${nivel.distancia}m
+    ${nivel.distancia}m &nbsp;|&nbsp;
+    ${cuadrantes} zonas
   `;
-
-  const jugador = scores[nombreJugador];
 
   let mensajeExtra = '';
   if (nivelDesbloqueado) {
-    const nuevoNivel = NIVELES.find(n => n.nivel === jugador.nivelDesbloqueado);
-    mensajeExtra = `<br><span style="color:#ffd700;">🏆 ¡Nivel ${nuevoNivel.nivel} desbloqueado (${nuevoNivel.distancia}m)!</span>`;
+    const nuevoNivel = NIVELES.find(n => n.nivel === (jugador.nivelDesbloqueado || 2));
+    if (nuevoNivel) {
+      mensajeExtra = `<br><span style="color:#ffd700;">🏆 ¡Nivel ${nuevoNivel.nivel} desbloqueado (${nuevoNivel.distancia}m, ${nuevoNivel.cuadrantes} zonas)!</span>`;
+    }
   }
 
   if (esRecord) {
@@ -247,13 +376,13 @@ export function mostrarFinRonda(tiros, callbackJugar, callbackInicio) {
     els.finTitulo.textContent = 'Sigue practicando';
   }
 
-  // Tabla de puntuaciones
-  actualizarTabla();
+  // Tabla de puntuaciones (Firestore si disponible, sino localStorage)
+  await actualizarTabla();
 
-  els.btnOtraRonda.onclick = () => {
+  els.btnOtraRonda.onclick = async () => {
     detenerConfeti(els.canvasConfeti);
     els.canvasConfeti.classList.add('oculto');
-    callbackJugar();
+    await callbackJugar();
   };
   els.btnInicio.onclick = () => {
     detenerConfeti(els.canvasConfeti);
@@ -263,31 +392,42 @@ export function mostrarFinRonda(tiros, callbackJugar, callbackInicio) {
   els.btnOtraRonda.focus();
 }
 
-function actualizarTabla() {
-  const tabla = obtenerTablaPuntuaciones();
+async function actualizarTabla() {
+  let tabla;
+  try {
+    tabla = usandoFirestore ? await obtenerLeaderboard(nombreJugador) : obtenerTablaPuntuaciones();
+  } catch {
+    tabla = obtenerTablaPuntuaciones();
+  }
+
+  if (!tabla || tabla.length === 0) {
+    els.tablaBody.innerHTML = '<tr><td colspan="6" style="color:#888">Sin puntuaciones todavía</td></tr>';
+    return;
+  }
+
   els.tablaBody.innerHTML = tabla
-    .map((entry, i) => {
-      const esJugadorActual = entry.nombre === nombreJugador;
-      const clase = esJugadorActual ? 'mejor' : '';
+    .map((entry) => {
+      if (entry.separador) {
+        return '<tr><td colspan="6" style="text-align:center;color:#888;padding:4px;">···</td></tr>';
+      }
+      const clase = entry.esActual ? 'mejor' : '';
       const recordInfo = entry.partidaRecord > 0
         ? `${entry.partidaRecord}/${entry.partidasTotales}`
         : '—';
       const nivelInfo = entry.nivelRecord || entry.nivelDesbloqueado || 1;
+      const cuadInfo = entry.cuadrantesRecord || 4;
       return `
         <tr class="${clase}">
-          <td>${i + 1}</td>
+          <td>${entry.posicion || '?'}</td>
           <td>${escapeHtml(entry.nombre)}</td>
           <td>${entry.mejorPuntuacion}</td>
           <td>${nivelInfo}</td>
+          <td>${cuadInfo}</td>
           <td>${recordInfo}</td>
         </tr>
       `;
     })
     .join('');
-
-  if (tabla.length === 0) {
-    els.tablaBody.innerHTML = '<tr><td colspan="5" style="color:#888">Sin puntuaciones todavía</td></tr>';
-  }
 }
 
 function ocultarTodo() {
