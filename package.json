@@ -1,0 +1,14 @@
+{
+  "name": "tiro-con-arco",
+  "version": "1.0.0",
+  "description": "Juego de tiro con arco - velocidad de reacción y precisión",
+  "scripts": {
+    "start": "vite --open",
+    "dev": "vite --open",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

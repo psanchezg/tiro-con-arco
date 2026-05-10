@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tiro con Arco</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #1a1a2e;
+      color: #eee;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    #contenedor {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    #juego {
+      position: relative;
+      width: 600px;
+      height: 600px;
+    }
+    canvas {
+      display: block;
+      border-radius: 12px;
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.5);
+    }
+    #ui-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+    #ui-overlay.interactivo {
+      pointer-events: all;
+    }
+    .pantalla {
+      background: rgba(20, 20, 40, 0.95);
+      border-radius: 16px;
+      padding: 30px;
+      text-align: center;
+      max-width: 450px;
+      width: 90%;
+      border: 2px solid rgba(255, 255, 255, 0.1);
+    }
+    .pantalla h1 {
+      font-size: 28px;
+      margin-bottom: 8px;
+      color: #ffd700;
+    }
+    .pantalla h2 {
+      font-size: 18px;
+      margin-bottom: 16px;
+      color: #ccc;
+      font-weight: normal;
+    }
+    .pantalla input {
+      padding: 10px 16px;
+      font-size: 18px;
+      border-radius: 8px;
+      border: 2px solid #444;
+      background: #222;
+      color: #fff;
+      width: 100%;
+      margin-bottom: 12px;
+      text-align: center;
+      outline: none;
+    }
+    .pantalla input:focus {
+      border-color: #ffd700;
+    }
+    .pantalla button {
+      padding: 12px 32px;
+      font-size: 18px;
+      border-radius: 8px;
+      border: none;
+      background: #ffd700;
+      color: #1a1a2e;
+      font-weight: bold;
+      cursor: pointer;
+      transition: transform 0.1s, box-shadow 0.1s;
+    }
+    .pantalla button:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 20px rgba(255, 215, 0, 0.4);
+    }
+    .pantalla button:active {
+      transform: scale(0.97);
+    }
+    .instrucciones {
+      font-size: 14px;
+      color: #aaa;
+      margin-bottom: 16px;
+      line-height: 1.6;
+    }
+    .instrucciones strong {
+      color: #ffd700;
+    }
+    .oculto {
+      display: none !important;
+    }
+    #hud {
+      text-align: center;
+      margin-top: 12px;
+      background: rgba(0, 0, 0, 0.7);
+      padding: 8px 20px;
+      border-radius: 20px;
+      font-size: 14px;
+      color: #fff;
+      display: inline-block;
+    }
+    #hud .objetivo {
+      color: #ffd700;
+      font-weight: bold;
+    }
+    #tabla-container {
+      margin-top: 16px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    #tabla-puntuaciones {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    #tabla-puntuaciones th {
+      color: #ffd700;
+      padding: 6px 8px;
+      border-bottom: 1px solid #444;
+      font-size: 12px;
+      text-transform: uppercase;
+    }
+    #tabla-puntuaciones td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #333;
+    }
+    #tabla-puntuaciones .mejor {
+      color: #ffd700;
+      font-weight: bold;
+    }
+    .resultado-acierto {
+      color: #4caf50;
+      font-size: 22px;
+      font-weight: bold;
+    }
+    .resultado-fallo {
+      color: #f44336;
+      font-size: 22px;
+      font-weight: bold;
+    }
+    .reaccion-ms {
+      font-size: 16px;
+      color: #ccc;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div id="contenedor">
+    <div id="juego">
+      <canvas id="canvas" width="600" height="600"></canvas>
+      <div id="ui-overlay" class="interactivo">
+      <!-- Pantalla de inicio -->
+      <div id="pantalla-inicio" class="pantalla">
+        <h1>🎯 Tiro con Arco</h1>
+        <h2>¡Pon a prueba tu velocidad de reacción!</h2>
+        <div class="instrucciones">
+          El cursor se mueve por la diana.<br>
+          Cuando esté sobre tu <strong>zona objetivo</strong>,<br>
+          pulsa <strong>ESPACIO</strong> para disparar.<br>
+          ¡3 tiros por ronda!
+        </div>
+        <input type="text" id="nombre-jugador" placeholder="Tu nombre" maxlength="20" autocomplete="off" />
+        <button id="btn-empezar">Empezar</button>
+      </div>
+      <!-- Pantalla de resultado de tiro -->
+      <div id="pantalla-resultado" class="pantalla oculto">
+        <div id="resultado-icono"></div>
+        <div id="resultado-texto"></div>
+        <div id="resultado-reaccion" class="reaccion-ms"></div>
+        <button id="btn-siguiente" style="margin-top: 16px;">Siguiente tiro</button>
+      </div>
+      <!-- Pantalla de fin de ronda -->
+      <div id="pantalla-fin" class="pantalla oculto">
+        <h1 id="fin-titulo"></h1>
+        <div id="fin-puntuacion" style="font-size: 48px; font-weight: bold; color: #ffd700; margin: 12px 0;"></div>
+        <div id="fin-detalle" style="font-size: 14px; color: #ccc; margin-bottom: 8px;"></div>
+        <div id="fin-record" style="font-size: 14px; color: #4caf50; margin-bottom: 16px;"></div>
+        <div id="tabla-container">
+          <table id="tabla-puntuaciones">
+            <thead>
+              <tr><th>#</th><th>Jugador</th><th>Récord</th><th>Partida</th></tr>
+            </thead>
+            <tbody id="tabla-body"></tbody>
+          </table>
+        </div>
+        <button id="btn-otra-ronda" style="margin-top: 16px; margin-right: 8px;">Jugar otra ronda</button>
+        <button id="btn-inicio" style="margin-top: 16px; background: #555; color: #fff;">Cambiar jugador</button>
+      </div>
+    </div>
+    <canvas id="canvas-confeti" width="600" height="600" style="position: absolute; top: 0; left: 0; pointer-events: none;" class="oculto"></canvas>
+  </div>
+  <div id="hud" class="oculto">
+    Tiro <span id="tiro-actual">1</span>/3 —
+    Objetivo: <span class="objetivo" id="objetivo-texto"></span>
+  </div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
