@@ -5,8 +5,22 @@ const COLORES_HEX = ['#f5f5f5', '#222222', '#1565c0', '#c62828', '#fdd835'];
 // Nombres de cuadrantes
 const CUADRANTES = ['superior izquierda', 'superior derecha', 'inferior derecha', 'inferior izquierda'];
 
-const RADIO_MAX = 280;
 const ANILLOS = 5;
+let RADIO_MAX = 280;
+
+// Niveles de dificultad
+export const NIVELES = [
+  { nivel: 1, distancia: 20, escala: 1.0 },
+  { nivel: 2, distancia: 35, escala: 20 / 35 },
+  { nivel: 3, distancia: 50, escala: 20 / 50 },
+];
+
+export function setRadioMax(radio) { RADIO_MAX = radio; }
+export function getRadioMax() { return RADIO_MAX; }
+export function radioParaNivel(nivel) {
+  const n = NIVELES.find(nv => nv.nivel === nivel) || NIVELES[0];
+  return 280 * n.escala;
+}
 
 /**
  * Determina en qué zona (color + cuadrante) está un punto (x, y)
@@ -56,6 +70,7 @@ export function zonasIguales(a, b) {
  */
 export function renderizarDiana(ctx, cx, cy) {
   const anchoAnillo = RADIO_MAX / ANILLOS;
+  const escala = RADIO_MAX / 280;
 
   // Dibujar círculos (de fuera hacia dentro: primero el más grande)
   for (let i = 0; i < ANILLOS; i++) {
@@ -65,7 +80,7 @@ export function renderizarDiana(ctx, cx, cy) {
     ctx.fillStyle = COLORES_HEX[i];
     ctx.fill();
     ctx.strokeStyle = '#333';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = Math.max(0.8, 1.5 * escala);
     ctx.stroke();
   }
 
@@ -76,14 +91,14 @@ export function renderizarDiana(ctx, cx, cy) {
   ctx.moveTo(cx, cy - RADIO_MAX);
   ctx.lineTo(cx, cy + RADIO_MAX);
   ctx.strokeStyle = 'rgba(0,0,0,0.4)';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = Math.max(1, 2 * escala);
   ctx.stroke();
 
   // Borde exterior
   ctx.beginPath();
   ctx.arc(cx, cy, RADIO_MAX, 0, Math.PI * 2);
   ctx.strokeStyle = '#555';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = Math.max(1.5, 3 * escala);
   ctx.stroke();
 
   return { cx, cy, radioMax: RADIO_MAX };
@@ -113,12 +128,13 @@ export function resaltarZona(ctx, cx, cy, zonaObjetivo) {
   ctx.closePath();
 
   const pulso = 0.5 + Math.sin(performance.now() * 0.005) * 0.2;
+  const escala = RADIO_MAX / 280;
 
   // Sombra exterior para contraste en fondos claros
   ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
-  ctx.shadowBlur = 8;
+  ctx.shadowBlur = 8 * escala;
   ctx.strokeStyle = '#00ffff';
-  ctx.lineWidth = 4;
+  ctx.lineWidth = Math.max(1.5, 4 * escala);
   ctx.stroke();
   ctx.shadowColor = 'transparent';
   ctx.shadowBlur = 0;

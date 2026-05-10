@@ -1,8 +1,10 @@
 import { initUI, mostrarInicio, getNombreJugador, iniciarPartidaUI, mostrarHUD, ocultarHUD, mostrarResultadoTiro, mostrarFinRonda } from './ui.js';
-import { renderizarDiana, resaltarZona, generarZonasObjetivo, formatearZona, obtenerZona, nombreZona, zonasIguales } from './diana.js';
+import { renderizarDiana, resaltarZona, generarZonasObjetivo, formatearZona, obtenerZona, nombreZona, zonasIguales, radioParaNivel, setRadioMax } from './diana.js';
 import { crearCursor, actualizarCursor, prepararSiguienteTiro, renderizarCursor } from './cursor.js';
+import { obtenerNivelDesbloqueado } from './puntuacion.js';
 
 const DEBUG = false;
+const NIVEL_FORZADO = 0; // 0 = automático, 1/2/3 = forzar nivel
 
 const ESTADOS = {
   INICIO: 'inicio',
@@ -28,6 +30,7 @@ export function iniciarJuego() {
   let tirosResultados = [];
   let ultimoTiempo = performance.now();
   let radioMax = 280;
+  let nivelActual = 1;
 
   function gameLoop(ahora) {
     const dt = ahora - ultimoTiempo;
@@ -96,6 +99,44 @@ export function iniciarJuego() {
     requestAnimationFrame(gameLoop);
   }
 
+  function disparar() {
+    if ((estado !== ESTADOS.APUNTANDO && estado !== ESTADOS.ESPERANDO_DISPARO) || !cursor) return;
+
+    const enMerodeo = cursor.enZonaObjetivo && cursor._entroEnZona > 0;
+
+    if (enMerodeo) {
+      const tiempoReaccion = Math.round(performance.now() - cursor._entroEnZona);
+      tirosResultados.push({
+        resultado: 'acierto',
+        tiempoReaccion,
+        zonaObjetivo: zonasObjetivo[tiroActual],
+      });
+      estado = ESTADOS.RESULTADO_TIRO;
+      ocultarHUD();
+      mostrarResultadoTiro({ acierto: true, tiempoReaccion, esUltimoTiro: tiroActual >= 2 }, avanzarTiro);
+    } else {
+      const zonaActual = obtenerZona(cursor.x, cursor.y, cx, cy);
+      const zonaObj = zonasObjetivo[tiroActual];
+      const debugInfo = DEBUG ? `
+        <div style="font-size:11px;color:#aaa;margin-top:4px;line-height:1.4">
+          Cursor: (${Math.round(cursor.x)}, ${Math.round(cursor.y)})<br>
+          Zona actual: ${zonaActual ? nombreZona(zonaActual) : 'fuera de diana'}<br>
+          Zona objetivo: ${zonaObj ? formatearZona(zonaObj) : '?'}<br>
+          Fase: ${cursor.faseActual} | enZonaObj: ${cursor.enZonaObjetivo}<br>
+          _entroEnZona: ${cursor._entroEnZona > 0 ? Math.round(performance.now() - cursor._entroEnZona) + 'ms' : 'no iniciado'}
+        </div>
+      ` : '';
+
+      tirosResultados.push({
+        resultado: 'fallo_equivocado',
+        zonaObjetivo: zonasObjetivo[tiroActual],
+      });
+      estado = ESTADOS.RESULTADO_TIRO;
+      ocultarHUD();
+      mostrarResultadoTiro({ acierto: false, tipo: 'fallo_equivocado', debugInfo, esUltimoTiro: tiroActual >= 2 }, avanzarTiro);
+    }
+  }
+
   function onKeyDown(e) {
     if (e.code === 'Space' || e.key === ' ') {
       // No interceptar si el foco está en un elemento interactivo (botón, input)
@@ -108,44 +149,7 @@ export function iniciarJuego() {
       if (isInput) return;
 
       e.preventDefault();
-
-      if ((estado === ESTADOS.APUNTANDO || estado === ESTADOS.ESPERANDO_DISPARO) && cursor) {
-        // Solo cuenta como acierto si está en fase merodeo (el cursor entró oficialmente en la zona)
-        const enMerodeo = cursor.enZonaObjetivo && cursor._entroEnZona > 0;
-
-        if (enMerodeo) {
-          const tiempoReaccion = Math.round(performance.now() - cursor._entroEnZona);
-          tirosResultados.push({
-            resultado: 'acierto',
-            tiempoReaccion,
-            zonaObjetivo: zonasObjetivo[tiroActual],
-          });
-          estado = ESTADOS.RESULTADO_TIRO;
-          ocultarHUD();
-          mostrarResultadoTiro({ acierto: true, tiempoReaccion, esUltimoTiro: tiroActual >= 2 }, avanzarTiro);
-        } else {
-          // Recopilar info de debug del momento del disparo
-          const zonaActual = obtenerZona(cursor.x, cursor.y, cx, cy);
-          const zonaObj = zonasObjetivo[tiroActual];
-          const debugInfo = DEBUG ? `
-            <div style="font-size:11px;color:#aaa;margin-top:4px;line-height:1.4">
-              Cursor: (${Math.round(cursor.x)}, ${Math.round(cursor.y)})<br>
-              Zona actual: ${zonaActual ? nombreZona(zonaActual) : 'fuera de diana'}<br>
-              Zona objetivo: ${zonaObj ? formatearZona(zonaObj) : '?'}<br>
-              Fase: ${cursor.faseActual} | enZonaObj: ${cursor.enZonaObjetivo}<br>
-              _entroEnZona: ${cursor._entroEnZona > 0 ? Math.round(performance.now() - cursor._entroEnZona) + 'ms' : 'no iniciado'}
-            </div>
-          ` : '';
-
-          tirosResultados.push({
-            resultado: 'fallo_equivocado',
-            zonaObjetivo: zonasObjetivo[tiroActual],
-          });
-          estado = ESTADOS.RESULTADO_TIRO;
-          ocultarHUD();
-          mostrarResultadoTiro({ acierto: false, tipo: 'fallo_equivocado', debugInfo, esUltimoTiro: tiroActual >= 2 }, avanzarTiro);
-        }
-      }
+      disparar();
     }
   }
 
@@ -158,7 +162,7 @@ export function iniciarJuego() {
     } else {
       prepararSiguienteTiro(cursor, cx, cy, radioMax, zonasObjetivo[tiroActual]);
       estado = ESTADOS.APUNTANDO;
-      mostrarHUD(tiroActual + 1, zonasObjetivo[tiroActual], formatearZona);
+      mostrarHUD(tiroActual + 1, zonasObjetivo[tiroActual], formatearZona, nivelActual);
     }
   }
 
@@ -169,7 +173,7 @@ export function iniciarJuego() {
     cursor = crearCursor(cx, cy);
     prepararSiguienteTiro(cursor, cx, cy, radioMax, zonasObjetivo[0]);
     estado = ESTADOS.APUNTANDO;
-    iniciarPartidaUI(1, zonasObjetivo[0], formatearZona);
+    iniciarPartidaUI(1, zonasObjetivo[0], formatearZona, nivelActual);
   }
 
   function volverInicio() {
@@ -181,11 +185,27 @@ export function iniciarJuego() {
     mostrarInicio(onEmpezar);
   }
 
-  function onEmpezar() {
+  function onEmpezar(nombre) {
+    // Nivel automático según mejor puntuación, o forzado para pruebas
+    nivelActual = NIVEL_FORZADO > 0 ? NIVEL_FORZADO : obtenerNivelDesbloqueado(nombre);
+    radioMax = radioParaNivel(nivelActual);
+    setRadioMax(radioMax);
     empezarNuevaRonda();
   }
 
   document.addEventListener('keydown', onKeyDown);
+
+  // Botón de disparo táctil
+  const btnDisparar = document.getElementById('btn-disparar');
+  btnDisparar.addEventListener('click', (e) => {
+    e.preventDefault();
+    disparar();
+  });
+  btnDisparar.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    disparar();
+  });
+
   mostrarInicio(onEmpezar);
   requestAnimationFrame(gameLoop);
 }

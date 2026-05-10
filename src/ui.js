@@ -1,7 +1,10 @@
-import { calcularPuntuacion, guardarPuntuacion, obtenerTablaPuntuaciones } from './puntuacion.js';
+import { calcularPuntuacion, guardarPuntuacion, obtenerTablaPuntuaciones, obtenerNivelDesbloqueado } from './puntuacion.js';
 import { lanzarConfeti, detenerConfeti } from './confeti.js';
+import { NIVELES } from './diana.js';
 
 let nombreJugador = '';
+let esTactil = false;
+let nivelSeleccionado = 1;
 
 // Referencias a elementos DOM
 const els = {
@@ -26,9 +29,21 @@ const els = {
   finRecord: null,
   tablaBody: null,
   canvasConfeti: null,
+  btnDisparar: null,
+  teclaDisparo: null,
+  indicadorNivel: null,
+  nivelActual: null,
+  btnNivelMenos: null,
+  btnNivelMas: null,
 };
 
+function detectarTactil() {
+  return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+}
+
 export function initUI() {
+  esTactil = detectarTactil();
+
   els.hud = document.getElementById('hud');
   els.tiroActual = document.getElementById('tiro-actual');
   els.objetivoTexto = document.getElementById('objetivo-texto');
@@ -50,6 +65,24 @@ export function initUI() {
   els.finRecord = document.getElementById('fin-record');
   els.tablaBody = document.getElementById('tabla-body');
   els.canvasConfeti = document.getElementById('canvas-confeti');
+  els.btnDisparar = document.getElementById('btn-disparar');
+  els.teclaDisparo = document.getElementById('tecla-disparo');
+  els.indicadorNivel = document.getElementById('indicador-nivel');
+  els.nivelActual = document.getElementById('nivel-actual');
+  els.btnNivelMenos = document.getElementById('btn-nivel-menos');
+  els.btnNivelMas = document.getElementById('btn-nivel-mas');
+
+  if (esTactil) {
+    els.teclaDisparo.textContent = 'botón DISPARO';
+  }
+}
+
+export function esDispositivoTactil() {
+  return esTactil;
+}
+
+export function getNivelSeleccionado() {
+  return nivelSeleccionado;
 }
 
 export function mostrarInicio(callback) {
@@ -57,8 +90,14 @@ export function mostrarInicio(callback) {
   els.pantallaInicio.classList.remove('oculto');
   els.overlay.classList.add('interactivo');
   els.hud.classList.add('oculto');
+  els.btnDisparar.classList.add('oculto');
+  els.indicadorNivel.classList.add('oculto');
   detenerConfeti(els.canvasConfeti);
   els.canvasConfeti.classList.add('oculto');
+
+  // Cargar último nombre
+  const ultimo = localStorage.getItem('tiro-con-arco-ultimo-nombre');
+  if (ultimo) els.nombreJugador.value = ultimo;
 
   els.btnEmpezar.onclick = () => {
     const nombre = els.nombreJugador.value.trim();
@@ -76,30 +115,59 @@ export function mostrarInicio(callback) {
     if (e.key === 'Enter') els.btnEmpezar.click();
   };
 
-  // Cargar último nombre
-  const ultimo = localStorage.getItem('tiro-con-arco-ultimo-nombre');
-  if (ultimo) els.nombreJugador.value = ultimo;
   els.nombreJugador.focus();
+}
+
+function actualizarSelectorNivel() {
+  const nivel = NIVELES.find(n => n.nivel === nivelSeleccionado) || NIVELES[0];
+  els.nivelActual.textContent = `Nivel ${nivel.nivel} — ${nivel.distancia}m`;
+
+  els.btnNivelMenos.disabled = nivelSeleccionado <= 1;
+  els.btnNivelMenos.title = nivelSeleccionado > 1 ? `Bajar a nivel ${nivelSeleccionado - 1}` : '';
+
+  const nombreInput = els.nombreJugador.value.trim();
+  const maxNivel = nombreInput ? obtenerNivelDesbloqueado(nombreInput) : 1;
+  const bloqueado = nivelSeleccionado >= maxNivel;
+  els.btnNivelMas.disabled = bloqueado;
+
+  if (!bloqueado) {
+    els.btnNivelMas.title = `Subir a nivel ${nivelSeleccionado + 1}`;
+  } else if (nivelSeleccionado >= NIVELES.length) {
+    els.btnNivelMas.title = 'Nivel máximo alcanzado';
+  } else {
+    const umbral = nivelSeleccionado === 1 ? 500 : 750;
+    const sigNivel = nivelSeleccionado + 1;
+    els.btnNivelMas.title = `Consigue ${umbral} puntos en nivel ${nivelSeleccionado} para desbloquear el nivel ${sigNivel}`;
+  }
 }
 
 export function getNombreJugador() {
   return nombreJugador;
 }
 
-export function iniciarPartidaUI(tiroNumero, zonaObjetivo, formatearZonaFn) {
-  mostrarHUD(tiroNumero, zonaObjetivo, formatearZonaFn);
+export function iniciarPartidaUI(tiroNumero, zonaObjetivo, formatearZonaFn, nivel) {
+  mostrarHUD(tiroNumero, zonaObjetivo, formatearZonaFn, nivel);
 }
 
-export function mostrarHUD(tiroNumero, zonaObjetivo, formatearZonaFn) {
+export function mostrarHUD(tiroNumero, zonaObjetivo, formatearZonaFn, nivel = nivelSeleccionado) {
   ocultarTodo();
   els.overlay.classList.remove('interactivo');
   els.hud.classList.remove('oculto');
+  els.btnDisparar.classList.remove('oculto');
+
+  nivelSeleccionado = nivel;
+  const infoNivel = NIVELES.find(n => n.nivel === nivel) || NIVELES[0];
+  els.indicadorNivel.classList.remove('oculto');
+  els.indicadorNivel.textContent = `${infoNivel.distancia}m — Nivel ${infoNivel.nivel}`;
+
   els.tiroActual.textContent = tiroNumero;
   els.objetivoTexto.textContent = formatearZonaFn(zonaObjetivo);
 }
 
 export function ocultarHUD() {
   els.hud.classList.add('oculto');
+  els.btnDisparar.classList.add('oculto');
+  els.indicadorNivel.classList.add('oculto');
 }
 
 export function mostrarResultadoTiro(resultado, callback) {
@@ -132,21 +200,35 @@ export function mostrarFinRonda(tiros, callbackJugar, callbackInicio) {
   els.overlay.classList.add('interactivo');
 
   const resultado = calcularPuntuacion(tiros);
-  const { esRecord, scores } = guardarPuntuacion(nombreJugador, resultado);
+  const { esRecord, scores, nivelDesbloqueado } = guardarPuntuacion(nombreJugador, resultado, nivelSeleccionado);
 
   // Guardar último nombre
   localStorage.setItem('tiro-con-arco-ultimo-nombre', nombreJugador);
 
+  const nivel = NIVELES.find(n => n.nivel === nivelSeleccionado) || NIVELES[0];
+
   els.finPuntuacion.textContent = resultado.puntuacion;
   els.finDetalle.innerHTML = `
     Aciertos: ${resultado.aciertos}/${resultado.total} &nbsp;|&nbsp;
-    Tiempo medio: ${resultado.tiempoPromedio} ms
+    Tiempo medio: ${resultado.tiempoPromedio} ms &nbsp;|&nbsp;
+    ${nivel.distancia}m
   `;
 
   const jugador = scores[nombreJugador];
 
+  let mensajeExtra = '';
+  if (nivelDesbloqueado) {
+    const nuevoNivel = NIVELES.find(n => n.nivel === jugador.nivelDesbloqueado);
+    mensajeExtra = `<br><span style="color:#ffd700;">🏆 ¡Nivel ${nuevoNivel.nivel} desbloqueado (${nuevoNivel.distancia}m)!</span>`;
+  }
+
   if (esRecord) {
-    els.finRecord.textContent = '🎉 ¡NUEVO RÉCORD PERSONAL! 🎉';
+    els.finRecord.innerHTML = '🎉 ¡NUEVO RÉCORD PERSONAL! 🎉' + mensajeExtra;
+    els.finRecord.style.color = '#ffd700';
+    els.canvasConfeti.classList.remove('oculto');
+    lanzarConfeti(els.canvasConfeti);
+  } else if (nivelDesbloqueado) {
+    els.finRecord.innerHTML = mensajeExtra;
     els.finRecord.style.color = '#ffd700';
     els.canvasConfeti.classList.remove('oculto');
     lanzarConfeti(els.canvasConfeti);
@@ -190,11 +272,13 @@ function actualizarTabla() {
       const recordInfo = entry.partidaRecord > 0
         ? `${entry.partidaRecord}/${entry.partidasTotales}`
         : '—';
+      const nivelInfo = entry.nivelRecord || entry.nivelDesbloqueado || 1;
       return `
         <tr class="${clase}">
           <td>${i + 1}</td>
           <td>${escapeHtml(entry.nombre)}</td>
           <td>${entry.mejorPuntuacion}</td>
+          <td>${nivelInfo}</td>
           <td>${recordInfo}</td>
         </tr>
       `;
@@ -202,7 +286,7 @@ function actualizarTabla() {
     .join('');
 
   if (tabla.length === 0) {
-    els.tablaBody.innerHTML = '<tr><td colspan="4" style="color:#888">Sin puntuaciones todavía</td></tr>';
+    els.tablaBody.innerHTML = '<tr><td colspan="5" style="color:#888">Sin puntuaciones todavía</td></tr>';
   }
 }
 

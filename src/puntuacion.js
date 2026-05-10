@@ -1,9 +1,15 @@
 const STORAGE_KEY = 'tiro-con-arco-scores';
 
+// Umbrales para desbloquear niveles
+const UMBRALES = [
+  { desdeNivel: 1, puntos: 500, desbloqueaNivel: 2 },
+  { desdeNivel: 2, puntos: 750, desbloqueaNivel: 3 },
+];
+
 /**
  * Calcula la puntuación: 3 aciertos a 200ms = 1000 puntos.
  * Cada tiro acertado: (200 / tiempoReaccion) * (1000 / 3)
- * Los fallos suman 0. Se puede superar 1000 con tiempos < 250ms.
+ * Los fallos suman 0. Se puede superar 1000 con tiempos < 200ms.
  */
 export function calcularPuntuacion(tiros) {
   const PUNTUACION_BASE = 1000;
@@ -17,7 +23,6 @@ export function calcularPuntuacion(tiros) {
       aciertos++;
       puntuacion += (TIEMPO_REFERENCIA / tiro.tiempoReaccion) * (PUNTUACION_BASE / 3);
     }
-    // fallos suman 0
   }
 
   const tiempoPromedio = aciertos > 0
@@ -41,7 +46,7 @@ export function cargarPuntuaciones() {
   }
 }
 
-export function guardarPuntuacion(nombre, resultado) {
+export function guardarPuntuacion(nombre, resultado, nivelJugado) {
   const scores = cargarPuntuaciones();
 
   if (!scores[nombre]) {
@@ -49,16 +54,33 @@ export function guardarPuntuacion(nombre, resultado) {
       mejorPuntuacion: 0,
       partidasTotales: 0,
       partidaRecord: 0,
+      nivelDesbloqueado: 1,
+      nivelRecord: 1,
     };
   }
 
   const jugador = scores[nombre];
+
+  // Inicializar campos legacy si no existen
+  if (jugador.nivelDesbloqueado == null) jugador.nivelDesbloqueado = 1;
+  if (jugador.nivelRecord == null) jugador.nivelRecord = 1;
+
   jugador.partidasTotales++;
 
   const esRecord = resultado.puntuacion > jugador.mejorPuntuacion;
   if (esRecord) {
     jugador.mejorPuntuacion = resultado.puntuacion;
     jugador.partidaRecord = jugador.partidasTotales;
+    jugador.nivelRecord = nivelJugado;
+  }
+
+  // Verificar desbloqueo de nivel
+  for (const umbral of UMBRALES) {
+    if (nivelJugado === umbral.desdeNivel && resultado.puntuacion >= umbral.puntos) {
+      if (jugador.nivelDesbloqueado < umbral.desbloqueaNivel) {
+        jugador.nivelDesbloqueado = umbral.desbloqueaNivel;
+      }
+    }
   }
 
   try {
@@ -67,7 +89,14 @@ export function guardarPuntuacion(nombre, resultado) {
     // localStorage no disponible
   }
 
-  return { esRecord, scores };
+  const nivelDesbloqueado = jugador.nivelDesbloqueado > nivelJugado;
+
+  return { esRecord, scores, nivelDesbloqueado };
+}
+
+export function obtenerNivelDesbloqueado(nombre) {
+  const scores = cargarPuntuaciones();
+  return scores[nombre]?.nivelDesbloqueado || 1;
 }
 
 export function obtenerTablaPuntuaciones() {
@@ -78,6 +107,8 @@ export function obtenerTablaPuntuaciones() {
       mejorPuntuacion: datos.mejorPuntuacion,
       partidasTotales: datos.partidasTotales || 0,
       partidaRecord: datos.partidaRecord || 0,
+      nivelDesbloqueado: datos.nivelDesbloqueado || 1,
+      nivelRecord: datos.nivelRecord || 1,
     }))
     .sort((a, b) => b.mejorPuntuacion - a.mejorPuntuacion);
 
