@@ -1,4 +1,4 @@
-import { calcularPuntuacion, guardarPuntuacion, obtenerTablaPuntuaciones, obtenerNivelDesbloqueado } from './puntuacion.js';
+import { calcularPuntuacion, guardarPuntuacion, obtenerTablaPuntuaciones, obtenerNivelDesbloqueado, umbralParaNivel } from './puntuacion.js';
 import { getNumCuadrantes } from './diana.js';
 import { lanzarConfeti, detenerConfeti } from './confeti.js';
 import { NIVELES } from './diana.js';
@@ -43,6 +43,10 @@ const els = {
   btnNivelMas: null,
   cuentaAtras: null,
   selectorNivel: null,
+  selectorNivelFin: null,
+  btnNivelMenosFin: null,
+  btnNivelMasFin: null,
+  nivelActualFin: null,
 };
 
 let cuentaAtrasTimer = null;
@@ -85,6 +89,10 @@ export function initUI() {
   els.btnNivelMas = document.getElementById('btn-nivel-mas');
   els.cuentaAtras = document.getElementById('cuenta-atras');
   els.selectorNivel = document.getElementById('selector-nivel');
+  els.selectorNivelFin = document.getElementById('selector-nivel-fin');
+  els.btnNivelMenosFin = document.getElementById('btn-nivel-menos-fin');
+  els.btnNivelMasFin = document.getElementById('btn-nivel-mas-fin');
+  els.nivelActualFin = document.getElementById('nivel-actual-fin');
 
   if (esTactil) {
     els.teclaDisparo.textContent = 'botón DISPARO';
@@ -258,10 +266,18 @@ function actualizarSelectorNivel() {
   } else if (nivelSeleccionado >= NIVELES.length) {
     els.btnNivelMas.title = 'Nivel máximo alcanzado';
   } else {
-    const umbral = nivelSeleccionado === 1 ? 500 : 750;
+    const umbral = umbralParaNivel(nivelSeleccionado);
     const sigNivel = nivelSeleccionado + 1;
     els.btnNivelMas.title = `Consigue ${umbral} puntos en nivel ${nivelSeleccionado} para desbloquear el nivel ${sigNivel}`;
   }
+}
+
+function actualizarSelectorNivelFin() {
+  const nivel = NIVELES.find(n => n.nivel === nivelSeleccionado) || NIVELES[0];
+  els.nivelActualFin.textContent = `Nivel ${nivel.nivel} — ${nivel.distancia}m`;
+
+  els.btnNivelMenosFin.disabled = nivelSeleccionado <= 1;
+  els.btnNivelMasFin.disabled = nivelSeleccionado >= NIVELES.length;
 }
 
 export function getNombreJugador() {
@@ -425,10 +441,33 @@ export async function mostrarFinRonda(tiros, callbackJugar, callbackInicio) {
   // Tabla de puntuaciones (Firestore si disponible, sino localStorage)
   await actualizarTabla();
 
+  // Mostrar selector de nivel si tiene todos los niveles desbloqueados
+  const tieneTodoDesbloqueado = (jugador.nivelDesbloqueado || 1) >= NIVELES.length;
+  if (tieneTodoDesbloqueado) {
+    nivelSeleccionado = nivelSeleccionado; // mantener el nivel actual
+    actualizarSelectorNivelFin();
+    els.selectorNivelFin.classList.remove('oculto');
+
+    els.btnNivelMenosFin.onclick = () => {
+      if (nivelSeleccionado > 1) {
+        nivelSeleccionado--;
+        actualizarSelectorNivelFin();
+      }
+    };
+    els.btnNivelMasFin.onclick = () => {
+      if (nivelSeleccionado < NIVELES.length) {
+        nivelSeleccionado++;
+        actualizarSelectorNivelFin();
+      }
+    };
+  } else {
+    els.selectorNivelFin.classList.add('oculto');
+  }
+
   els.btnOtraRonda.onclick = async () => {
     detenerConfeti(els.canvasConfeti);
     els.canvasConfeti.classList.add('oculto');
-    await callbackJugar();
+    await callbackJugar(tieneTodoDesbloqueado ? nivelSeleccionado : undefined);
   };
   els.btnInicio.onclick = () => {
     detenerConfeti(els.canvasConfeti);
@@ -441,9 +480,9 @@ export async function mostrarFinRonda(tiros, callbackJugar, callbackInicio) {
 async function actualizarTabla() {
   let tabla;
   try {
-    tabla = usandoFirestore ? await obtenerLeaderboard(nombreJugador) : obtenerTablaPuntuaciones();
+    tabla = usandoFirestore ? await obtenerLeaderboard(nombreJugador) : obtenerTablaPuntuaciones(nombreJugador);
   } catch {
-    tabla = obtenerTablaPuntuaciones();
+    tabla = obtenerTablaPuntuaciones(nombreJugador);
   }
 
   if (!tabla || tabla.length === 0) {

@@ -168,11 +168,13 @@ export function iniciarJuego() {
     }
   }
 
-  async function empezarNuevaRonda() {
+  async function empezarNuevaRonda(nivelElegido) {
     // Recalcular nivel por si se ha desbloqueado uno nuevo
     const nombre = getNombreJugador();
     if (NIVEL_FORZADO > 0) {
       nivelActual = NIVEL_FORZADO;
+    } else if (nivelElegido) {
+      nivelActual = nivelElegido;
     } else {
       try {
         nivelActual = await obtenerNivelDesbloqueadoFirestore(nombre);
@@ -203,7 +205,7 @@ export function iniciarJuego() {
   async function onEmpezar(nombre, nivelDesbloqueado) {
     nivelActual = NIVEL_FORZADO > 0 ? NIVEL_FORZADO : (nivelDesbloqueado || obtenerNivelDesbloqueado(nombre));
     aplicarNivel();
-    await empezarNuevaRonda();
+    await empezarNuevaRonda(nivelActual);
   }
 
   function aplicarNivel() {

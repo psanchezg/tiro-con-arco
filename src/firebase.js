@@ -4,6 +4,7 @@ import {
   orderBy, limit, getDocs, serverTimestamp
 } from 'firebase/firestore';
 import firebaseConfig from './firebase-config.json';
+import { umbralParaNivel } from './puntuacion.js';
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -95,8 +96,8 @@ export async function guardarPuntuacionFirestore(nombre, resultado, nivel, cuadr
     cuadrantesRecord = cuadrantes;
   }
 
-  // Verificar desbloqueo de nivel (umbrales: 500 para niveles impares, 750 para pares)
-  const umbralNivel = nivel % 2 === 1 ? 500 : 750;
+  // Verificar desbloqueo de nivel
+  const umbralNivel = umbralParaNivel(nivel);
   if (resultado.puntuacion >= umbralNivel && nivelDesbloqueado < (nivel + 1)) {
     nivelDesbloqueado = nivel + 1;
   }
@@ -162,7 +163,11 @@ export async function obtenerLeaderboard(nombreJugador) {
   const snap = await getDocs(query(col, orderBy('mejorPuntuacion', 'desc'), limit(50)));
   const todas = snap.docs.map(formatearEntrada);
 
-  const top10 = todas.slice(0, 10).map((e, i) => ({ ...e, posicion: i + 1 }));
+  const top10 = todas.slice(0, 10).map((e, i) => ({
+    ...e,
+    posicion: i + 1,
+    esActual: e.nombre === nombreJugador,
+  }));
 
   const idxJugador = todas.findIndex(e => e.nombre === nombreJugador);
   if (idxJugador === -1 || idxJugador < 10) {
@@ -180,9 +185,11 @@ export async function obtenerLeaderboard(nombreJugador) {
     esActual: e.nombre === nombreJugador,
   }));
 
+  // Solo mostrar separador si hay hueco entre el top 10 y el contexto
+  const hayHueco = inicio > 10;
   return [
     ...top10,
-    { separador: true },
+    ...(hayHueco ? [{ separador: true }] : []),
     ...contexto,
   ];
 }

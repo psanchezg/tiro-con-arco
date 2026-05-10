@@ -10,7 +10,7 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasAll(['nombre', 'pinHash', 'createdAt'])
                      && request.resource.data.nombre is string
                      && request.resource.data.pinHash is string;
-      allow update: if request.resource.data.keys().hasOnly(['nivelDesbloqueado']);
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nivelDesbloqueado']);
       allow delete: if false;
     }
 
